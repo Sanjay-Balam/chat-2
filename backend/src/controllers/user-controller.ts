@@ -1,14 +1,11 @@
-import { ObjectId } from 'mongodb';
 import bcrypt from 'bcryptjs';
-import { database } from '@/utils/database';
 import { JWTUtils } from '@/utils/jwt';
-import { User, LoginRequest, RegisterRequest, AuthPayload } from '@/types';
+import { LoginRequest, RegisterRequest, AuthPayload } from '@/types';
+import User from '@/models/User';
 
 export class UserController {
-  static async register(userData: RegisterRequest): Promise<{ user: Omit<User, 'password'>, token: string }> {
-    const collection = database.getCollection<User>('users');
-
-    const existingUser = await collection.findOne({
+  static async register(userData: RegisterRequest): Promise<{ user: any, token: string }> {
+    const existingUser = await User.findOne({
       $or: [
         { email: userData.email },
         { username: userData.username }
@@ -24,18 +21,13 @@ export class UserController {
 
     const hashedPassword = await bcrypt.hash(userData.password, 12);
 
-    const user: User = {
+    const user = await User.create({
       username: userData.username,
       email: userData.email,
       password: hashedPassword,
       isOnline: true,
-      lastSeen: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date()
-    };
-
-    const result = await collection.insertOne(user);
-    user._id = result.insertedId;
+      lastSeen: new Date()
+    });
 
     const authPayload: AuthPayload = {
       userId: user._id.toString(),
@@ -45,17 +37,15 @@ export class UserController {
 
     const token = JWTUtils.generateToken(authPayload);
 
-    const { password, ...userWithoutPassword } = user;
+    const userObj = user.toJSON();
     return {
-      user: userWithoutPassword,
+      user: userObj,
       token
     };
   }
 
-  static async login(loginData: LoginRequest): Promise<{ user: Omit<User, 'password'>, token: string }> {
-    const collection = database.getCollection<User>('users');
-
-    const user = await collection.findOne({ email: loginData.email });
+  static async login(loginData: LoginRequest): Promise<{ user: any, token: string }> {
+    const user = await User.findOne({ email: loginData.email }).select('+password');
     if (!user) {
       throw new Error('Invalid credentials');
     }
@@ -65,79 +55,55 @@ export class UserController {
       throw new Error('Invalid credentials');
     }
 
-    await collection.updateOne(
-      { _id: user._id },
-      {
-        $set: {
-          isOnline: true,
-          lastSeen: new Date(),
-          updatedAt: new Date()
-        }
-      }
-    );
+    user.isOnline = true;
+    user.lastSeen = new Date();
+    await user.save();
 
     const authPayload: AuthPayload = {
-      userId: user._id!.toString(),
+      userId: user._id.toString(),
       username: user.username,
       email: user.email
     };
 
     const token = JWTUtils.generateToken(authPayload);
 
-    const { password, ...userWithoutPassword } = user;
+    const userObj = user.toJSON();
     return {
-      user: userWithoutPassword,
+      user: userObj,
       token
     };
   }
 
-  static async getUserById(userId: string): Promise<Omit<User, 'password'> | null> {
-    const collection = database.getCollection<User>('users');
-    
-    const user = await collection.findOne(
-      { _id: new ObjectId(userId) },
-      { projection: { password: 0 } }
-    );
-
-    return user as Omit<User, 'password'> | null;
+  static async getUserById(userId: string): Promise<any | null> {
+    const user = await User.findById(userId);
+    return user ? user.toJSON() : null;
   }
 
-  static async searchUsers(query: string, currentUserId: string, limit = 10): Promise<Omit<User, 'password'>[]> {
-    const collection = database.getCollection<User>('users');
-    
-    const users = await collection
-      .find(
-        {
-          _id: { $ne: new ObjectId(currentUserId) },
-          $or: [
-            { username: { $regex: query, $options: 'i' } },
-            { email: { $regex: query, $options: 'i' } }
-          ]
-        },
-        {
-          projection: { password: 0 },
-          limit
-        }
-      )
-      .toArray();
+  static async searchUsers(query: string, currentUserId: string, limit = 10): Promise<any[]> {
+    const users = await User
+      .find({
+        _id: { $ne: currentUserId },
+        $or: [
+          { username: { $regex: query, $options: 'i' } },
+          { email: { $regex: query, $options: 'i' } }
+        ]
+      })
+      .limit(limit);
 
-    return users as Omit<User, 'password'>[];
+    return users.map(user => user.toJSON());
   }
 
   static async updateUserStatus(userId: string, isOnline: boolean): Promise<boolean> {
-    const collection = database.getCollection<User>('users');
-    
-    const updateData: Partial<User> = {
-      isOnline,
-      updatedAt: new Date()
+    const updateData: any = {
+      isOnline
     };
 
     if (!isOnline) {
       updateData.lastSeen = new Date();
     }
 
-    const result = await collection.updateOne(
-      { _id: new ObjectId(userId) },
+    const result = await User.updateOne(
+      { _id: userId },
       { $set: updateData }
     );
 
@@ -148,12 +114,10 @@ export class UserController {
     username?: string;
     avatar?: string;
   }): Promise<boolean> {
-    const collection = database.getCollection<User>('users');
-
     if (updateData.username) {
-      const existingUser = await collection.findOne({
+      const existingUser = await User.findOne({
         username: updateData.username,
-        _id: { $ne: new ObjectId(userId) }
+        _id: { $ne: userId }
       });
 
       if (existingUser) {
@@ -161,29 +125,18 @@ export class UserController {
       }
     }
 
-    const result = await collection.updateOne(
-      { _id: new ObjectId(userId) },
-      {
-        $set: {
-          ...updateData,
-          updatedAt: new Date()
-        }
-      }
+    const result = await User.updateOne(
+      { _id: userId },
+      { $set: updateData }
     );
 
     return result.modifiedCount > 0;
   }
 
-  static async getUsersById(userIds: string[]): Promise<Omit<User, 'password'>[]> {
-    const collection = database.getCollection<User>('users');
-    
-    const users = await collection
-      .find(
-        { _id: { $in: userIds.map(id => new ObjectId(id)) } },
-        { projection: { password: 0 } }
-      )
-      .toArray();
+  static async getUsersById(userIds: string[]): Promise<any[]> {
+    const users = await User
+      .find({ _id: { $in: userIds } });
 
-    return users as Omit<User, 'password'>[];
+    return users.map(user => user.toJSON());
   }
 }

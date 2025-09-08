@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
-import { database } from '@/utils/database';
+import { mongooseDb } from '@/utils/mongoose';
 import { wsManager } from '@/utils/websocket-manager';
 import { UserController } from '@/controllers/user-controller';
 import { errorHandler } from '@/utils/error-handler';
@@ -28,7 +28,7 @@ const app = new Elysia()
 
   .onStart(async () => {
     try {
-      await database.connect();
+      await mongooseDb.connect();
       console.log('✅ Database connected successfully');
       console.log(`🚀 Server starting on port ${PORT}`);
       console.log(`📡 WebSocket endpoint: ws://localhost:${PORT}/ws`);
@@ -41,7 +41,7 @@ const app = new Elysia()
 
   .onStop(async () => {
     try {
-      await database.disconnect();
+      await mongooseDb.disconnect();
       console.log('✅ Database disconnected');
       console.log('👋 Server stopped');
     } catch (error) {
@@ -67,15 +67,14 @@ const app = new Elysia()
 
   .get('/health', async () => {
     try {
-      const db = database.getDatabase();
-      await db.admin().ping();
+      const isDbConnected = await mongooseDb.ping();
       
       return {
         success: true,
         status: 'healthy',
         timestamp: new Date().toISOString(),
         services: {
-          database: 'connected',
+          database: isDbConnected ? 'connected' : 'disconnected',
           websocket: 'active'
         },
         stats: {
@@ -118,7 +117,7 @@ process.on('SIGINT', async () => {
       wsManager.removeConnection(userId);
     }
     
-    await database.disconnect();
+    await mongooseDb.disconnect();
     console.log('✅ Cleanup completed');
     process.exit(0);
   } catch (error) {
@@ -136,7 +135,7 @@ process.on('SIGTERM', async () => {
       wsManager.removeConnection(userId);
     }
     
-    await database.disconnect();
+    await mongooseDb.disconnect();
     console.log('✅ Cleanup completed');
     process.exit(0);
   } catch (error) {
