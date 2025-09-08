@@ -10,7 +10,7 @@ export const websocketRoute = new Elysia()
       token: t.String()
     }),
     
-    async open(ws) {
+    async open(ws: any) {
       try {
         const token = ws.data.query.token;
         const user = wsManager.authenticateConnection(token);
@@ -54,9 +54,9 @@ export const websocketRoute = new Elysia()
       }
     },
 
-    async message(ws, message) {
+    async message(ws: any, message: unknown) {
       try {
-        const wsMessage: WSMessage = JSON.parse(message.toString());
+        const wsMessage: WSMessage = JSON.parse((message as any).toString());
         
         // Get userId from the authenticated token in the ws data
         const token = ws.data.query.token;
@@ -87,7 +87,7 @@ export const websocketRoute = new Elysia()
       }
     },
 
-    close(ws) {
+    close(ws: any) {
       try {
         const token = ws.data.query.token;
         const user = wsManager.authenticateConnection(token);
@@ -97,38 +97,33 @@ export const websocketRoute = new Elysia()
       }
     },
 
-    error(ws, error) {
+    error({ error }: { error: any }) {
       console.error('WebSocket error:', error);
-      try {
-        const token = ws.data.query.token;
-        const user = wsManager.authenticateConnection(token);
-        wsManager.removeConnection(user.userId);
-      } catch (authError) {
-        console.error('Error during WebSocket error handling:', authError);
-      }
+      // Since we don't have access to ws in this signature, 
+      // we'll handle cleanup in the close event instead
     }
   });
 
 async function handleWebSocketMessage(userId: string, wsMessage: WSMessage): Promise<void> {
-  const { type, roomId, data } = wsMessage;
+  const { type, roomId: messageRoomId, data } = wsMessage;
 
   switch (type) {
     case 'message':
-      if (!roomId || !data?.content) {
+      if (!messageRoomId || !data?.content) {
         throw new Error('Invalid message data');
       }
       
       const message = await MessageController.createMessage({
-        roomId,
+        roomId: messageRoomId,
         senderId: userId,
         content: data.content,
         messageType: data.messageType || 'text',
         replyTo: data.replyTo
       });
 
-      wsManager.broadcastToRoom(roomId, {
+      wsManager.broadcastToRoom(messageRoomId, {
         type: 'message',
-        roomId,
+        roomId: messageRoomId,
         data: {
           ...message,
           _id: message._id?.toString(),
@@ -145,10 +140,13 @@ async function handleWebSocketMessage(userId: string, wsMessage: WSMessage): Pro
         throw new Error('Invalid direct message data - targetUserId and content required');
       }
       
-      // Auto-create or find existing direct room
-      let directRoom = await RoomController.findExistingDirectRoom([userId, data.targetUserId]);
+      // Declare variables at the top
+      let directRoom: any;
       let roomData: any;
-      let roomId: string;
+      let roomId: string = '';
+      
+      // Auto-create or find existing direct room
+      directRoom = await RoomController.findExistingDirectRoom([userId, data.targetUserId]);
       
       if (!directRoom) {
         // Create new direct room
@@ -165,7 +163,7 @@ async function handleWebSocketMessage(userId: string, wsMessage: WSMessage): Pro
         wsManager.joinRoom(data.targetUserId, roomId);
         
         // Notify both users about the new room
-        const roomNotification = {
+        const roomNotification: WSMessage = {
           type: 'room_created',
           roomId: roomId,
           data: roomData,
@@ -204,41 +202,41 @@ async function handleWebSocketMessage(userId: string, wsMessage: WSMessage): Pro
       break;
 
     case 'typing':
-      if (!roomId) {
+      if (!messageRoomId) {
         throw new Error('Room ID required for typing indicator');
       }
       
-      wsManager.broadcastToRoom(roomId, {
+      wsManager.broadcastToRoom(messageRoomId, {
         type: 'typing',
-        roomId,
+        roomId: messageRoomId,
         data: { userId },
         timestamp: new Date().toISOString()
       }, userId);
       break;
 
     case 'stop_typing':
-      if (!roomId) {
+      if (!messageRoomId) {
         throw new Error('Room ID required for stop typing indicator');
       }
       
-      wsManager.broadcastToRoom(roomId, {
+      wsManager.broadcastToRoom(messageRoomId, {
         type: 'stop_typing',
-        roomId,
+        roomId: messageRoomId,
         data: { userId },
         timestamp: new Date().toISOString()
       }, userId);
       break;
 
     case 'message_read':
-      if (!roomId || !data?.messageId) {
+      if (!messageRoomId || !data?.messageId) {
         throw new Error('Invalid message read data');
       }
 
       await MessageController.markAsRead(data.messageId, userId);
       
-      wsManager.broadcastToRoom(roomId, {
+      wsManager.broadcastToRoom(messageRoomId, {
         type: 'message_read',
-        roomId,
+        roomId: messageRoomId,
         data: {
           messageId: data.messageId,
           userId

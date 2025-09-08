@@ -46,7 +46,7 @@ export interface ReadReceipt {
 }
 
 export interface WSMessage {
-  type: 'message' | 'direct_message' | 'typing' | 'stop_typing' | 'user_joined' | 'user_left' | 'message_delivered' | 'message_read' | 'room_created' | 'error';
+  type: 'message' | 'direct_message' | 'typing' | 'stop_typing' | 'user_joined' | 'user_left' | 'message_delivered' | 'message_read' | 'room_created' | 'connection_established' | 'error';
   roomId?: string;
   data?: any;
   timestamp: string;
