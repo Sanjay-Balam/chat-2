@@ -20,7 +20,10 @@ export const websocketRoute = new Elysia()
         const userRooms = await RoomController.getUserRooms(user.userId);
         
         for (const room of userRooms) {
-          wsManager.joinRoom(user.userId, room._id!.toString());
+          const roomId = room.id || room._id?.toString();
+          if (roomId) {
+            wsManager.joinRoom(user.userId, roomId);
+          }
         }
         
         ws.send(JSON.stringify({
@@ -29,7 +32,7 @@ export const websocketRoute = new Elysia()
             userId: user.userId,
             username: user.username,
             rooms: userRooms.map(r => ({
-              id: r._id!.toString(),
+              id: r.id || r._id?.toString(),
               name: r.name,
               type: r.type
             }))
@@ -132,6 +135,69 @@ async function handleWebSocketMessage(userId: string, wsMessage: WSMessage): Pro
           senderId: message.senderId.toString(),
           roomId: message.roomId.toString(),
           replyTo: message.replyTo?.toString()
+        },
+        timestamp: new Date().toISOString()
+      });
+      break;
+
+    case 'direct_message':
+      if (!data?.targetUserId || !data?.content) {
+        throw new Error('Invalid direct message data - targetUserId and content required');
+      }
+      
+      // Auto-create or find existing direct room
+      let directRoom = await RoomController.findExistingDirectRoom([userId, data.targetUserId]);
+      let roomData: any;
+      let roomId: string;
+      
+      if (!directRoom) {
+        // Create new direct room
+        roomData = await RoomController.createRoom({
+          type: 'direct',
+          participantIds: [userId, data.targetUserId],
+          createdBy: userId
+        });
+        
+        roomId = roomData.id;
+        
+        // Auto-join both users to the new room
+        wsManager.joinRoom(userId, roomId);
+        wsManager.joinRoom(data.targetUserId, roomId);
+        
+        // Notify both users about the new room
+        const roomNotification = {
+          type: 'room_created',
+          roomId: roomId,
+          data: roomData,
+          timestamp: new Date().toISOString()
+        };
+        
+        wsManager.sendToUser(userId, roomNotification);
+        wsManager.sendToUser(data.targetUserId, roomNotification);
+      } else {
+        // Use existing room - convert Mongoose doc to JSON
+        roomData = directRoom.toJSON ? directRoom.toJSON() : directRoom;
+        roomId = roomData.id || directRoom._id.toString();
+      }
+      
+      // Send the message to the direct room
+      const directMessage = await MessageController.createMessage({
+        roomId: roomId,
+        senderId: userId,
+        content: data.content,
+        messageType: data.messageType || 'text',
+        replyTo: data.replyTo
+      });
+
+      wsManager.broadcastToRoom(roomId, {
+        type: 'message',
+        roomId: roomId,
+        data: {
+          ...directMessage,
+          _id: directMessage._id?.toString(),
+          senderId: directMessage.senderId.toString(),
+          roomId: directMessage.roomId.toString(),
+          replyTo: directMessage.replyTo?.toString()
         },
         timestamp: new Date().toISOString()
       });
