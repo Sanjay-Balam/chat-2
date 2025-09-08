@@ -1,0 +1,29 @@
+{
+  "name": "whatsapp-style-chat",
+  "version": "1.0.0",
+  "description": "Real-time chat application with Elysia and MongoDB",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "bun run --hot src/index.ts",
+    "build": "bun build src/index.ts --outdir ./dist",
+    "start": "bun run dist/index.js",
+    "type-check": "tsc --noEmit"
+  },
+  "keywords": ["elysia", "websocket", "chat", "mongodb", "typescript"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@elysiajs/cors": "^1.0.0",
+    "@sinclair/typebox": "^0.34.41",
+    "bcryptjs": "^2.4.3",
+    "elysia": "^1.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.3.0"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.5",
+    "@types/bcryptjs": "^2.4.6",
+    "typescript": "^5.3.0",
+    "bun-types": "^1.0.0"
+  }
+}
