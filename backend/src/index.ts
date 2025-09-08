@@ -9,6 +9,7 @@ import { authRoutes } from '@/routes/auth';
 import { userRoutes } from '@/routes/users';
 import { roomRoutes } from '@/routes/rooms';
 import { websocketRoute } from '@/routes/websocket';
+import { searchRoutes } from '@/routes/search';
 
 const PORT = process.env.PORT || 3001;
 console.log("PORT is asfkjasdf a:",PORT);
@@ -57,7 +58,8 @@ const app = new Elysia()
       auth: '/auth',
       users: '/users',
       rooms: '/rooms',
-      websocket: '/ws'
+      websocket: '/ws',
+      search: '/api'
     },
     documentation: {
       websocket: 'Connect with: ws://localhost:3000/ws?token=<your-jwt-token>',
@@ -97,6 +99,7 @@ const app = new Elysia()
   .use(userRoutes)
   .use(roomRoutes)
   .use(websocketRoute)
+  .use(searchRoutes)
 
   .onError(({ error }) => {
     console.error('Unhandled application error:', error);
@@ -170,6 +173,14 @@ app.listen(PORT, () => {
    • POST /rooms - Create room
    • GET /rooms/:id/messages - Get room messages
    • WebSocket /ws?token=<jwt> - Real-time chat
+   
+🔍 Dynamic Search API:
+   • POST /api/:db/search/:table - Advanced search
+   • GET /api/:db/resource/:table/:id - Get resource
+   • POST /api/:db/create/:table - Create resource
+   • PUT /api/:db/update/:table/:id - Update resource
+   • DELETE /api/:db/delete/:table/:id - Delete resource
+   • POST /api/:db/aggregate/:table - Custom aggregation
 
 🔗 Get client reconnection script: http://localhost:${PORT}/client-reconnection.js
   `);
