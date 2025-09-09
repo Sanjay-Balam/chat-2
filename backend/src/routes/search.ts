@@ -3,7 +3,7 @@ import searchService from '../services/SearchService';
 
 export const searchRoutes = new Elysia({ prefix: '/api' })
   // POST /api/:database/search/:tableName - Advanced search with aggregation
-  .post('/:database/search/:tableName', async ({ params, body, query }) => {
+  .post('/:database/searchresource/:tableName', async ({ params, body, query }) => {
     const { database, tableName } = params;
     const options = {
       page: query.page ? parseInt(query.page as string) : undefined,
@@ -44,7 +44,7 @@ export const searchRoutes = new Elysia({ prefix: '/api' })
   })
 
   // POST /api/:database/create/:tableName - Create new resource
-  .post('/:database/create/:tableName', async ({ params, body }) => {
+  .post('/:database/createresource/:tableName', async ({ params, body }) => {
     const { database, tableName } = params;
     return await searchService.createResource(database, tableName, body);
   }, {
@@ -56,7 +56,7 @@ export const searchRoutes = new Elysia({ prefix: '/api' })
   })
 
   // PUT /api/:database/update/:tableName/:id - Update resource
-  .put('/:database/update/:tableName/:id', async ({ params, body }) => {
+  .put('/:database/updateresource/:tableName/:id', async ({ params, body }) => {
     const { database, tableName, id } = params;
     return await searchService.updateResource(database, tableName, { id }, body);
   }, {
@@ -69,7 +69,7 @@ export const searchRoutes = new Elysia({ prefix: '/api' })
   })
 
   // PATCH /api/:database/update/:tableName/:id - Update resource (partial)
-  .patch('/:database/update/:tableName/:id', async ({ params, body }) => {
+  .patch('/:database/updateresource/:tableName/:id', async ({ params, body }) => {
     const { database, tableName, id } = params;
     return await searchService.updateResource(database, tableName, { id }, body);
   }, {
@@ -82,7 +82,7 @@ export const searchRoutes = new Elysia({ prefix: '/api' })
   })
 
   // DELETE /api/:database/delete/:tableName/:id - Delete resource
-  .delete('/:database/delete/:tableName/:id', async ({ params }) => {
+  .delete('/:database/deleteresource/:tableName/:id', async ({ params }) => {
     const { database, tableName, id } = params;
     return await searchService.deleteResource(database, tableName, { id });
   }, {
@@ -94,7 +94,7 @@ export const searchRoutes = new Elysia({ prefix: '/api' })
   })
 
   // POST /api/:database/aggregate/:tableName - Direct aggregation
-  .post('/:database/aggregate/:tableName', async ({ params, body }) => {
+  .post('/:database/directaggregation/:tableName', async ({ params, body }) => {
     const { database, tableName } = params;
     return await searchService.directAggregation(database, tableName, body);
   }, {

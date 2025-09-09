@@ -2,6 +2,7 @@ import { atom } from 'jotai';
 import { chatsAtom, messagesAtom, activeChatIdAtom } from './chatAtoms';
 import { authTokenAtom, authUserAtom } from './authAtoms';
 import { Chat, Message, User } from '@/types/chat';
+import { chatApi } from '@/utils/api';
 
 // Loading states
 export const chatsLoadingAtom = atom<boolean>(false);
@@ -16,17 +17,11 @@ export const loadChatsAtom = atom(
 
     set(chatsLoadingAtom, true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/rooms`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      const result = await chatApi.getRooms();
 
-      if (response.ok) {
-        const data = await response.json();
+      if (result.status === 'success' && result.data) {
         // Transform backend room data to frontend chat format
-        const chats: Chat[] = data.data?.map((room: any) => ({
+        const chats: Chat[] = result.data?.map((room: any) => ({
           id: room.id || room._id,
           participant: {
             id: room.participants?.[0]?.id || room.participants?.[0]?._id || 'unknown',
@@ -70,17 +65,11 @@ export const loadMessagesAtom = atom(
     if (!token) return;
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/rooms/${roomId}/messages`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      const result = await chatApi.getRoomMessages(roomId);
 
-      if (response.ok) {
-        const data = await response.json();
+      if (result.status === 'success' && result.data) {
         // Transform backend message data to frontend format
-        const messages: Message[] = data.data?.map((msg: any) => ({
+        const messages: Message[] = result.data?.map((msg: any) => ({
           id: msg.id || msg._id,
           senderId: msg.senderId,
           content: msg.content,
@@ -111,16 +100,10 @@ export const searchUsersAtom = atom(
 
     set(usersLoadingAtom, true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/users/search?q=${encodeURIComponent(query)}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      const result = await chatApi.searchUsers(query);
 
-      if (response.ok) {
-        const data = await response.json();
-        return data.data?.map((user: any) => ({
+      if (result.status === 'success' && result.data) {
+        return result.data?.map((user: any) => ({
           id: user.id || user._id,
           name: user.username,
           avatar: user.avatar || '',
@@ -145,24 +128,14 @@ export const createChatAtom = atom(
     if (!token) return null;
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/rooms`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          participants: [participantId]
-        }),
-      });
+      const result = await chatApi.createRoom([participantId]);
 
-      if (response.ok) {
-        const data = await response.json();
+      if (result.status === 'success' && result.data) {
         // Reload chats to include the new room
         const loadChats = set(loadChatsAtom);
         await loadChats;
         
-        return data.data?.id || data.data?._id;
+        return result.data?.id || result.data?._id;
       }
     } catch (error) {
       console.error('Failed to create chat:', error);

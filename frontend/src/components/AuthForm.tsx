@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useSetAtom } from 'jotai';
 import { loginAtom } from '@/atoms/authAtoms';
 import { LoginCredentials, SignupCredentials } from '@/types/auth';
+import { chatApi } from '@/utils/api';
 
 export default function AuthForm() {
   const [isLogin, setIsLogin] = useState(true);
@@ -24,27 +25,20 @@ export default function AuthForm() {
     setError('');
 
     try {
-      const url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/${isLogin ? 'login' : 'register'}`;
       const payload = isLogin 
         ? { email: formData.email, password: formData.password } as LoginCredentials
         : { username: formData.username, email: formData.email, password: formData.password } as SignupCredentials;
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
+      const result = isLogin 
+        ? await chatApi.login(payload as LoginCredentials)
+        : await chatApi.register(payload as SignupCredentials);
 
-      const result = await response.json();
-
-      if (!response.ok) {
+      if (result.status === 'error') {
         throw new Error(result.message || 'Authentication failed');
       }
 
-      // Handle the nested data structure from backend
-      const { data } = result;
+      // Handle the response data
+      const data = result.data;
       if (!data || !data.user || !data.token) {
         throw new Error('Invalid response format from server');
       }
