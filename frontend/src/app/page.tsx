@@ -1,103 +1,222 @@
-import Image from "next/image";
+'use client';
+
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { 
+  currentUserAtom, 
+  chatsAtom, 
+  activeChatIdAtom, 
+  activeChatAtom, 
+  activeMessagesAtom,
+  sidebarOpenAtom 
+} from '@/atoms/chatAtoms';
+import { sendMessageAtom, markAsReadAtom, receiveMessageAtom, updateMessageStatusAtom } from '@/atoms/messageActions';
+import { isAuthenticatedAtom, authUserAtom } from '@/atoms/authAtoms';
+import { loadChatsAtom, loadMessagesAtom, chatsLoadingAtom } from '@/atoms/chatActions';
+import { useChatSocket } from '@/hooks/useChatSocket';
+import Sidebar from '@/components/Sidebar';
+import ChatHeader from '@/components/ChatHeader';
+import MessageBubble from '@/components/MessageBubble';
+import MessageInput from '@/components/MessageInput';
+import ConnectionStatus from '@/components/ConnectionStatus';
+import AuthForm from '@/components/AuthForm';
+import { useEffect } from 'react';
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  // Auth state
+  const isAuthenticated = useAtomValue(isAuthenticatedAtom);
+  const authUser = useAtomValue(authUserAtom);
+  
+  // Chat state
+  const currentUser = useAtomValue(currentUserAtom);
+  const chats = useAtomValue(chatsAtom);
+  const [activeChat, setActiveChat] = useAtom(activeChatIdAtom);
+  const activeChatData = useAtomValue(activeChatAtom);
+  const activeMessages = useAtomValue(activeMessagesAtom);
+  const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom);
+  
+  const sendMessage = useSetAtom(sendMessageAtom);
+  const markAsRead = useSetAtom(markAsReadAtom);
+  const receiveMessage = useSetAtom(receiveMessageAtom);
+  const updateMessageStatus = useSetAtom(updateMessageStatusAtom);
+  
+  // Backend data loading
+  const loadChats = useSetAtom(loadChatsAtom);
+  const loadMessages = useSetAtom(loadMessagesAtom);
+  const chatsLoading = useAtomValue(chatsLoadingAtom);
+  
+  // WebSocket hook - only initialize if authenticated
+  const { 
+    isConnected, 
+    connectionStatus, 
+    lastMessage, 
+    sendMessage: sendSocketMessage, 
+    joinRoom,
+    leaveRoom 
+  } = useChatSocket();
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+  // Handle incoming WebSocket messages
+  useEffect(() => {
+    if (lastMessage) {
+      switch (lastMessage.type) {
+        case 'message':
+          // Received a new message
+          if (lastMessage.data && lastMessage.data.roomId) {
+            receiveMessage({
+              chatId: lastMessage.data.roomId,
+              message: {
+                id: lastMessage.data.id || Date.now().toString(),
+                senderId: lastMessage.data.senderId,
+                content: lastMessage.data.content,
+                timestamp: new Date(lastMessage.data.timestamp || lastMessage.timestamp),
+                isRead: false,
+                isSent: true
+              }
+            });
+          }
+          break;
+          
+        case 'message_read':
+          // Message was read by recipient
+          if (lastMessage.data && lastMessage.data.messageId) {
+            updateMessageStatus({
+              messageId: lastMessage.data.messageId,
+              chatId: lastMessage.data.roomId,
+              status: 'read'
+            });
+          }
+          break;
+          
+        default:
+          console.log('Unhandled message type:', lastMessage.type);
+      }
+    }
+  }, [lastMessage, receiveMessage, updateMessageStatus]);
+
+  // Load chats when user is authenticated
+  useEffect(() => {
+    if (isAuthenticated && authUser) {
+      loadChats();
+    }
+  }, [isAuthenticated, authUser, loadChats]);
+
+  // Load messages when active chat changes
+  useEffect(() => {
+    if (activeChat) {
+      loadMessages(activeChat);
+    }
+  }, [activeChat, loadMessages]);
+
+  // Join room when active chat changes
+  useEffect(() => {
+    if (activeChat && isConnected && authUser) {
+      joinRoom({ roomId: activeChat, userId: authUser.userId });
+    }
+  }, [activeChat, isConnected, joinRoom, authUser]);
+
+  // Mark messages as read when chat changes
+  useEffect(() => {
+    if (activeChat) {
+      markAsRead(activeChat);
+    }
+  }, [activeChat, markAsRead]);
+
+  const handleSendMessage = (content: string) => {
+    if (activeChat) {
+      sendMessage({ 
+        chatId: activeChat, 
+        content, 
+        sendViaSocket: sendSocketMessage 
+      });
+    }
+  };
+
+  // Show auth form if not authenticated
+  if (!isAuthenticated) {
+    return <AuthForm />;
+  }
+
+  return (
+    <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Connection Status */}
+      <ConnectionStatus 
+        status={connectionStatus} 
+        isVisible={connectionStatus !== 'connected'}
+      />
+      
+      {/* Sidebar */}
+      <Sidebar
+        currentUser={currentUser}
+        chats={chats}
+        activeChat={activeChat}
+        onChatSelect={setActiveChat}
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
+
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col lg:ml-0">
+        {activeChatData ? (
+          <>
+            {/* Chat Header */}
+            <ChatHeader
+              participant={activeChatData.participant}
+              onMenuToggle={() => setSidebarOpen(true)}
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+            {/* Messages Area */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {activeMessages.map((message) => (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  isOwn={message.senderId === currentUser.id}
+                  sender={message.senderId !== currentUser.id ? activeChatData.participant : undefined}
+                  showAvatar={message.senderId !== currentUser.id}
+                />
+              ))}
+            </div>
+
+            {/* Message Input */}
+            <MessageInput onSendMessage={handleSendMessage} />
+          </>
+        ) : (
+          <div className="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-800">
+            <div className="text-center">
+              <div className="w-24 h-24 mx-auto mb-4 bg-gray-300 dark:bg-gray-600 rounded-full flex items-center justify-center">
+                <svg className="w-12 h-12 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
+              </div>
+              {chatsLoading ? (
+                <div className="text-center">
+                  <div className="animate-spin w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full mx-auto mb-4"></div>
+                  <h2 className="text-xl font-medium text-gray-900 dark:text-white mb-2">
+                    Loading your chats...
+                  </h2>
+                </div>
+              ) : chats.length === 0 ? (
+                <div className="text-center">
+                  <h2 className="text-xl font-medium text-gray-900 dark:text-white mb-2">
+                    No chats yet
+                  </h2>
+                  <p className="text-gray-500 dark:text-gray-400">
+                    Start a new conversation to begin chatting
+                  </p>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <h2 className="text-xl font-medium text-gray-900 dark:text-white mb-2">
+                    Select a chat to start messaging
+                  </h2>
+                  <p className="text-gray-500 dark:text-gray-400">
+                    Choose a conversation from the sidebar to begin chatting
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
